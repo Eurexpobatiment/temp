@@ -19,7 +19,7 @@
         && request.resource.data.salon is string && request.resource.data.salon.size() <= 120
         && request.resource.data.auteur is string && request.resource.data.auteur.size() <= 80
         && request.resource.data.values is map && request.resource.data.values.size() <= 80;
-      // mise à jour : seulement la météo (ajoutée par le script Google)
+      // mise à jour : seulement la météo (ajoutée par l'appli, appareil avec le code de saisie)
       allow update: if tSession() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ext', 'dju']);
       allow delete: if tSession();
     }
@@ -31,7 +31,10 @@
         (id == 'seuils' && request.resource.data.keys().hasOnly(['min', 'max'])
           && request.resource.data.min is number && request.resource.data.max is number
           && request.resource.data.min < request.resource.data.max)
-        || (id == 'points' && request.resource.data.keys().hasOnly(['json']) && request.resource.data.json is string));
+        || (id == 'points' && request.resource.data.keys().hasOnly(['json']) && request.resource.data.json is string))
+        // plan de masse (JPEG en base64), déposé par le responsable du service Bâtiment
+        || (id == 'plan' && request.auth != null && request.auth.token.email == 'herve.desgranges@gl-events.com'
+          && request.resource.data.keys().hasOnly(['b64']) && request.resource.data.b64 is string);
     }
 
     // Un appareil qui a donné le bon code (connexion anonyme)

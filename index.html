@@ -14,8 +14,6 @@
 <title>Températures halls Eurexpo</title>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://script.google.com">
-<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
@@ -297,15 +295,46 @@ async function ensureSession(code){
 /* Envoi refusé par le serveur après coup (code changé entre-temps) */
 function refused(e,what){if(e&&e.code==="permission-denied")store.set("sessionCode","");toast(what+" refusé : "+fbErr(e))}
 
-/* Plan : image servie par le script Google de l'ancienne version, puis gardée sur l'appareil */
-const API_URL="https://script.google.com/macros/s/AKfycbw-PNxvwdYDCxvpRmzgiUh4que52lMHozmW8P8io8clMQnGaVIFfGiT6rh6MshydGLPAQ/exec";
+/* Plan : image JPEG (base64) dans Firestore TempReglages/plan (champ b64), puis gardée sur l'appareil */
 async function getPlan(){
-  for(let i=0;;i++){
-    try{
-      const r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"getPlan",args:[]}),redirect:"follow"});
-      const j=await r.json();if(!j||!j.ok)throw new Error(j&&j.error||"Plan indisponible");return j.data;
-    }catch(e){if(i>=2)throw e;await wait(1500*(i+1))}
-  }
+  const snap=await F.getDoc(F.doc(db,"TempReglages","plan"));
+  const b=snap.exists()?snap.data().b64:"";
+  if(!b)throw new Error("Plan indisponible");
+  return b;
+}
+
+/* Météo des relevés (température extérieure à Bron à l'heure du relevé, DJU de la veille) : ajoutée par l'appli,
+   sur un appareil qui a le code de saisie, aux relevés des 3 derniers jours qui n'en ont pas encore.
+   T ext. : Open-Meteo (horaire, Lyon-Bron) · DJU veille : Météo-France Bron (ConsoMeteo, appli Consommations) sinon Open-Meteo.
+   DJU = 18 − (Tmax + Tmin) / 2, jamais négatif (même règle que l'appli Consommations). */
+const BRON={lat:45.7217,lon:4.9473},BASE_DJU=18;
+let meteoEnCours=false,meteoFait=0;
+async function completerMeteo(){
+  if(meteoEnCours||Date.now()-meteoFait<5*60000)return;
+  const uid=auth.currentUser&&auth.currentUser.uid;
+  if(!uid||!store.get("sessionCode")||store.get("sessionUid")!==uid)return; // pas de code de saisie sur cet appareil
+  const lim=Date.now()-3*86400000,now=Date.now();
+  const todo=rounds.filter(r=>!r._pending&&(r.ext==null||r.dju==null)&&Date.parse(r.at)>=lim&&Date.parse(r.at)<=now);
+  if(!todo.length)return;
+  meteoEnCours=true;meteoFait=Date.now();
+  try{
+    const om=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${BRON.lat}&longitude=${BRON.lon}&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min&past_days=5&forecast_days=1&timezone=Europe%2FParis`).then(r=>r.json());
+    const H={};(om.hourly&&om.hourly.time||[]).forEach((t,i)=>{H[t]=om.hourly.temperature_2m[i]});
+    const OD={};(om.daily&&om.daily.time||[]).forEach((t,i)=>{OD[t]={tx:om.daily.temperature_2m_max[i],tn:om.daily.temperature_2m_min[i]}});
+    const MF={},annees=[...new Set(todo.map(r=>dayKey(new Date(Date.parse(r.at)-86400000).toISOString()).slice(0,4)))];
+    await Promise.all(annees.map(y=>F.getDoc(F.doc(db,"ConsoMeteo",y)).then(s=>{if(s.exists())Object.assign(MF,s.data().j||{})}).catch(()=>{})));
+    const fmtH=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
+    for(const r of todo){
+      const t=new Date(Math.round(Date.parse(r.at)/3600000)*3600000),hk=fmtH.format(t).replace(" ","T")+":00";
+      const veille=dayKey(new Date(Date.parse(r.at)-86400000).toISOString());
+      const upd={};
+      if(r.ext==null&&typeof H[hk]==="number")upd.ext=Math.round(H[hk]*10)/10;
+      const m=MF[veille]&&typeof MF[veille].tx==="number"&&typeof MF[veille].tn==="number"?MF[veille]:OD[veille];
+      if(r.dju==null&&m&&typeof m.tx==="number"&&typeof m.tn==="number")upd.dju=Math.round(Math.max(0,BASE_DJU-(m.tx+m.tn)/2)*10)/10;
+      if(Object.keys(upd).length)await F.updateDoc(F.doc(db,"TempReleves",r._id),upd).catch(e=>console.warn("Météo du relevé :",e));
+    }
+  }catch(e){console.warn("Météo des relevés :",e)}
+  finally{meteoEnCours=false}
 }
 let planReady;
 function loadPlan(){
@@ -344,6 +373,7 @@ function start(){
   onSnap(F.query(F.collection(db,"TempReleves"),F.where("at",">=",since)),{includeMetadataChanges:true},s=>{
     rounds=s.docs.map(d=>{const r=d.data();return {...r,values:r.values||{},ext:r.ext??null,dju:r.dju??null,_id:d.id,_pending:d.metadata.hasPendingWrites}});
     fromCache=s.metadata.fromCache;gotRounds=true;refresh();
+    if(!fromCache)setTimeout(completerMeteo,3000);
   },fail);
 }
 const newCid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
