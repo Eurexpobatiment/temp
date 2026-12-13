@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f5f8b">
+<meta name="color-scheme" content="light only">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,6 +20,7 @@
 <style>
 /* Layout : bandeau de synthèse, puis tuiles par secteur (comme on lit le plan), puis historique du jour en tableau */
 :root{
+  color-scheme:light;
   --bg:#eef1f4; --surface:#ffffff; --ink:#18212b; --muted:#5d6b78; --line:#d5dce3;
   --accent:#1f5f8b;
   --cold:#2f6fb8; --cold-bg:#e3eefa;
@@ -28,18 +30,6 @@
   --font-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-num:"Barlow Semi Condensed","Barlow",system-ui,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#11171d; --surface:#1a222b; --ink:#e6ecf1; --muted:#93a1ae; --line:#2c3743;
-  --accent:#6fb0de;
-  --cold:#7fb2ee; --cold-bg:#1a2c42; --ok:#6cc79c; --ok-bg:#16302a; --hot:#f09a6c; --hot-bg:#3a2218;
-  --map-filter:invert(.9) hue-rotate(180deg) brightness(.95);
-  color-scheme:dark}}
-:root.__unused{
-  --bg:#11171d; --surface:#1a222b; --ink:#e6ecf1; --muted:#93a1ae; --line:#2c3743;
-  --accent:#6fb0de;
-  --cold:#7fb2ee; --cold-bg:#1a2c42; --ok:#6cc79c; --ok-bg:#16302a; --hot:#f09a6c; --hot-bg:#3a2218;
-  --map-filter:invert(.9) hue-rotate(180deg) brightness(.95);
-  color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45}
 .wrap{max-width:1180px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:22px}
